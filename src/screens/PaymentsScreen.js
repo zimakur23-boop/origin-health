@@ -27,6 +27,10 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
 
   // Initialize bills from visit tabs
   useEffect(() => {
+    if (!visitTabs || !Array.isArray(visitTabs)) {
+      setBillsList([]);
+      return;
+    }
     const initialBills = visitTabs.map(v => ({
       id: v.id,
       hospital: v.hospitalName,
@@ -36,7 +40,12 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
       totalAmount: v.totalCost,
       paidAmount: v.amountPaid || 0,
       pendingAmount: v.patientBalance,
-      paid: v.paymentStatus === 'paid'
+      paid: v.paymentStatus === 'paid',
+      items: (v.timeline || []).filter(t => t.cost > 0).map(t => ({
+        item: t.title,
+        cost: t.cost,
+        paid: t.paid
+      }))
     }));
     setBillsList(initialBills);
   }, [visitTabs]);
@@ -46,7 +55,7 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
     pending: billsList.filter(b => !b.paid && b.pendingAmount > 0),
     paid: billsList.filter(b => b.paid || b.pendingAmount === 0)
   } : {
-    pending: visitTabs.filter(v => v.paymentStatus !== 'paid').map(v => ({
+    pending: (visitTabs || []).filter(v => v.paymentStatus !== 'paid').map(v => ({
       id: v.id,
       hospital: v.hospitalName,
       hospitalLogo: v.hospitalLogo,
@@ -57,13 +66,13 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
       pendingAmount: v.patientBalance,
       insurancePending: v.insurancePending,
       status: v.patientBalance > 0 ? 'payment_required' : 'insurance_processing',
-      items: v.timeline.filter(t => t.cost > 0).map(t => ({
+      items: (v.timeline || []).filter(t => t.cost > 0).map(t => ({
         item: t.title,
         cost: t.cost,
         paid: t.paid
       }))
     })),
-    paid: visitTabs.filter(v => v.paymentStatus === 'paid').map(v => ({
+    paid: (visitTabs || []).filter(v => v.paymentStatus === 'paid').map(v => ({
       id: v.id,
       hospital: v.hospitalName,
       hospitalLogo: v.hospitalLogo,
@@ -74,7 +83,7 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
       pendingAmount: 0,
       status: 'paid',
       receiptNumber: `RCPT-${v.id.split('-')[2]}-001`,
-      items: v.timeline.filter(t => t.cost > 0).map(t => ({
+      items: (v.timeline || []).filter(t => t.cost > 0).map(t => ({
         item: t.title,
         cost: t.cost,
         paid: true
@@ -92,12 +101,17 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
   };
 
   const PaymentModal = () => {
-    const [phoneNumber, setPhoneNumber] = useState('+254 712 345 678');
     const [processing, setProcessing] = useState(false);
+    const [paymentNotes, setPaymentNotes] = useState('');
+    const [showReceipt, setShowReceipt] = useState(false);
+    const [receiptData, setReceiptData] = useState(null);
 
     const handlePayment = () => {
       setProcessing(true);
       setTimeout(() => {
+        const receiptNum = `RCPT-${Date.now().toString().slice(-6)}`;
+        const paidDate = new Date().toISOString();
+        
         // Update the bill status
         setBillsList(prev => prev.map(bill => {
           if (bill.id === selectedBill.id) {
@@ -106,17 +120,125 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
               paid: true,
               paidAmount: bill.totalAmount,
               pendingAmount: 0,
-              receiptNumber: `RCPT-${Date.now().toString().slice(-6)}`,
-              paidDate: new Date().toISOString()
+              receiptNumber: receiptNum,
+              paidDate: paidDate,
+              paymentMethod: paymentMethod,
+              paymentNotes: paymentNotes
             };
           }
           return bill;
         }));
+        
+        setReceiptData({
+          receiptNumber: receiptNum,
+          paidDate: paidDate,
+          hospital: selectedBill.hospital,
+          description: selectedBill.description,
+          totalAmount: selectedBill.totalAmount,
+          paymentMethod: paymentMethod,
+          notes: paymentNotes
+        });
+        
         setProcessing(false);
-        setShowPaymentModal(false);
-        alert(`Payment successful! Receipt: RCPT-${Date.now().toString().slice(-6)}. You will receive an M-Pesa confirmation shortly.`);
+        setShowReceipt(true);
       }, 2000);
     };
+
+    const handleCloseReceipt = () => {
+      setShowReceipt(false);
+      setShowPaymentModal(false);
+      setPaymentNotes('');
+      setReceiptData(null);
+    };
+
+    const handleDownloadReceipt = () => {
+      const receiptText = `
+ORIGIN HEALTH - PAYMENT RECEIPT
+================================
+Receipt No: ${receiptData.receiptNumber}
+Date: ${new Date(receiptData.paidDate).toLocaleString()}
+
+Hospital: ${receiptData.hospital}
+Service: ${receiptData.description}
+
+Amount Paid: KES ${receiptData.totalAmount.toLocaleString()}
+Payment Method: ${receiptData.paymentMethod}
+${receiptData.notes ? `Notes: ${receiptData.notes}` : ''}
+
+Thank you for using ORIGIN Health!
+      `;
+      
+      const blob = new Blob([receiptText], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Receipt-${receiptData.receiptNumber}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    };
+
+    if (showReceipt && receiptData) {
+      return (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full">
+            <div className="p-6 text-center">
+              <div className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <CheckCircle2 size={32} className="text-emerald-600" />
+              </div>
+              <h2 className="text-2xl font-bold text-gray-900 mb-2">Payment Successful!</h2>
+              <p className="text-gray-500 mb-6">Your payment has been processed successfully.</p>
+              
+              <div className="bg-gray-50 rounded-xl p-4 text-left mb-6">
+                <div className="flex justify-between mb-2">
+                  <span className="text-gray-600">Receipt No:</span>
+                  <span className="font-mono font-medium">{receiptData.receiptNumber}</span>
+                </div>
+                <div className="flex justify-between mb-2">
+                  <span className="text-gray-600">Date:</span>
+                  <span className="font-medium">{new Date(receiptData.paidDate).toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between mb-2">
+                  <span className="text-gray-600">Hospital:</span>
+                  <span className="font-medium">{receiptData.hospital}</span>
+                </div>
+                <div className="flex justify-between mb-2">
+                  <span className="text-gray-600">Amount:</span>
+                  <span className="font-bold text-emerald-600">KES {receiptData.totalAmount.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Method:</span>
+                  <span className="font-medium capitalize">{receiptData.paymentMethod.replace('_', ' ')}</span>
+                </div>
+                {receiptData.notes && (
+                  <div className="mt-3 pt-3 border-t border-gray-200">
+                    <span className="text-gray-600 text-sm">Notes:</span>
+                    <p className="text-sm text-gray-700 mt-1">{receiptData.notes}</p>
+                  </div>
+                )}
+              </div>
+              
+              <div className="flex gap-3">
+                <button
+                  onClick={handleDownloadReceipt}
+                  className="flex-1 py-3 bg-primary-500 text-white font-semibold rounded-xl hover:bg-primary-600 flex items-center justify-center gap-2"
+                >
+                  <Download size={20} />
+                  Download Receipt
+                </button>
+                <button
+                  onClick={handleCloseReceipt}
+                  className="flex-1 py-3 border-2 border-gray-200 text-gray-700 font-semibold rounded-xl hover:bg-gray-50"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
 
     return (
       <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
@@ -237,21 +359,19 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
               </div>
             </div>
 
-            {/* M-Pesa Phone Input */}
-            {paymentMethod === 'mpesa' && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  M-Pesa Phone Number
-                </label>
-                <input
-                  type="tel"
-                  value={phoneNumber}
-                  onChange={(e) => setPhoneNumber(e.target.value)}
-                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500"
-                  placeholder="e.g., +254 712 345 678"
-                />
-              </div>
-            )}
+            {/* Payment Notes */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Payment Notes (Optional)
+              </label>
+              <textarea
+                value={paymentNotes}
+                onChange={(e) => setPaymentNotes(e.target.value)}
+                className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none"
+                placeholder="Add any notes about this payment..."
+                rows={3}
+              />
+            </div>
 
             {/* Pay Button */}
             <button
@@ -267,7 +387,7 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
               ) : (
                 <>
                   <Wallet size={20} />
-                  Pay KES {selectedBill.pendingAmount.toLocaleString()}
+                  Proceed to Pay KES {selectedBill.pendingAmount.toLocaleString()}
                 </>
               )}
             </button>
@@ -391,7 +511,7 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
               <div className="bg-gray-50 rounded-xl p-4 mb-4">
                 <p className="text-sm font-medium text-gray-700 mb-3">Bill Breakdown</p>
                 <div className="space-y-2">
-                  {bill.items.map((item, idx) => (
+                  {(bill.items || []).map((item, idx) => (
                     <div key={idx} className="flex justify-between text-sm">
                       <span className="text-gray-600">{item.item}</span>
                       <span className={`font-medium ${item.paid ? 'text-emerald-600' : 'text-gray-900'}`}>
