@@ -17,20 +17,15 @@ import {
   Edit3,
   Eye,
   Users,
-  Gift,
-  Star
+  Gift
 } from 'lucide-react';
 
 const ProfileScreen = ({ isDesktop, onBack, onNavigate }) => {
   const { profile, healthSummary } = patientData;
 
-  // Get current subscription tier
-  const currentTier = localStorage.getItem('origin_subscription_tier') || 'free';
-  const tierLabels = { free: 'Free', plus: 'Plus', pro: 'Pro' };
-
   const menuItems = [
-    { icon: Star, label: 'Upgrade Plan', sublabel: `Current: Origin ${tierLabels[currentTier]}`, color: 'text-primary-600', bgColor: 'bg-primary-100', action: () => onNavigate && onNavigate('upgrade'), highlight: currentTier === 'free' },
-    { icon: Gift, label: 'Invite Friends', sublabel: 'Earn free months', color: 'text-amber-600', bgColor: 'bg-amber-100', action: () => onNavigate && onNavigate('invite') },
+    { icon: Heart, label: 'Our Mission', sublabel: 'Free health access for all Kenyans', color: 'text-rose-600', bgColor: 'bg-rose-100', action: () => onNavigate && onNavigate('upgrade'), highlight: true },
+    { icon: Gift, label: 'Invite Friends', sublabel: 'Help others get free health records', color: 'text-amber-600', bgColor: 'bg-amber-100', action: () => onNavigate && onNavigate('invite') },
     { icon: Shield, label: 'Privacy & Security', color: 'text-green-600', bgColor: 'bg-green-100', action: null },
     { icon: Eye, label: 'Access History', color: 'text-primary-600', bgColor: 'bg-primary-100', action: () => onNavigate && onNavigate('access-logs') },
     { icon: Users, label: 'Origin Family', color: 'text-amber-600', bgColor: 'bg-amber-100', action: () => onNavigate && onNavigate('origin-upgrade') },

@@ -385,8 +385,8 @@ function getScreenTitle(screen) {
     'clinical-cases': 'My Clinical Cases',
     'patient-timeline': 'Patient Timeline',
     'support-dashboard': 'Support Dashboard',
-    'upgrade': 'Upgrade Your Health',
-    'invite': 'Invite Friends'
+    'upgrade': 'Our Mission - Free Forever',
+    'invite': 'Spread the Word'
   };
   return titles[screen] || 'ORIGIN';
 }
