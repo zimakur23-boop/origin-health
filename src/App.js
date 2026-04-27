@@ -21,6 +21,8 @@ import OriginUpgradeScreen from './screens/OriginUpgradeScreen';
 import ClinicalCasesScreen from './screens/ClinicalCasesScreen';
 import PatientTimelineScreen from './screens/PatientTimelineScreen';
 import SupportDashboardScreen from './screens/SupportDashboardScreen';
+import UpgradeScreen from './screens/UpgradeScreen';
+import InviteScreen from './screens/InviteScreen';
 import BottomNav from './components/BottomNav';
 import DesktopSidebar from './components/DesktopSidebar';
 import Header from './components/Header';
@@ -243,6 +245,25 @@ function App() {
             isDesktop={isDesktop}
           />
         );
+      case 'upgrade':
+        return (
+          <UpgradeScreen 
+            isDesktop={isDesktop}
+            onBack={() => setCurrentScreen('profile')}
+            onUpgrade={(tier) => {
+              localStorage.setItem('origin_subscription_tier', tier);
+              localStorage.setItem('origin_subscription_date', new Date().toISOString());
+            }}
+          />
+        );
+      case 'invite':
+        return (
+          <InviteScreen 
+            isDesktop={isDesktop}
+            onBack={() => setCurrentScreen('profile')}
+            currentUser={patientData.profile}
+          />
+        );
       default:
         return (
           <HomeScreen 
@@ -363,7 +384,9 @@ function getScreenTitle(screen) {
     'visit-tab': 'Visit Details',
     'clinical-cases': 'My Clinical Cases',
     'patient-timeline': 'Patient Timeline',
-    'support-dashboard': 'Support Dashboard'
+    'support-dashboard': 'Support Dashboard',
+    'upgrade': 'Upgrade Your Health',
+    'invite': 'Invite Friends'
   };
   return titles[screen] || 'ORIGIN';
 }
