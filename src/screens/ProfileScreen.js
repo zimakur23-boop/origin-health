@@ -17,13 +17,20 @@ import {
   Edit3,
   Eye,
   Users,
-  Crown
+  Gift,
+  Star
 } from 'lucide-react';
 
 const ProfileScreen = ({ isDesktop, onBack, onNavigate }) => {
   const { profile, healthSummary } = patientData;
 
+  // Get current subscription tier
+  const currentTier = localStorage.getItem('origin_subscription_tier') || 'free';
+  const tierLabels = { free: 'Free', plus: 'Plus', pro: 'Pro' };
+
   const menuItems = [
+    { icon: Star, label: 'Upgrade Plan', sublabel: `Current: Origin ${tierLabels[currentTier]}`, color: 'text-primary-600', bgColor: 'bg-primary-100', action: () => onNavigate && onNavigate('upgrade'), highlight: currentTier === 'free' },
+    { icon: Gift, label: 'Invite Friends', sublabel: 'Earn free months', color: 'text-amber-600', bgColor: 'bg-amber-100', action: () => onNavigate && onNavigate('invite') },
     { icon: Shield, label: 'Privacy & Security', color: 'text-green-600', bgColor: 'bg-green-100', action: null },
     { icon: Eye, label: 'Access History', color: 'text-primary-600', bgColor: 'bg-primary-100', action: () => onNavigate && onNavigate('access-logs') },
     { icon: Users, label: 'Origin Family', color: 'text-amber-600', bgColor: 'bg-amber-100', action: () => onNavigate && onNavigate('origin-upgrade') },
@@ -154,13 +161,18 @@ const ProfileScreen = ({ isDesktop, onBack, onNavigate }) => {
                 onClick={item.action || undefined}
                 className={`w-full flex items-center justify-between p-4 hover:bg-gray-50 transition-colors ${
                   index !== menuItems.length - 1 ? 'border-b border-gray-100' : ''
-                }`}
+                } ${item.highlight ? 'bg-primary-50' : ''}`}
               >
                 <div className="flex items-center gap-3">
                   <div className={`w-10 h-10 ${item.bgColor} rounded-full flex items-center justify-center`}>
                     <Icon size={20} className={item.color} />
                   </div>
-                  <span className="font-medium text-gray-900">{item.label}</span>
+                  <div className="text-left">
+                    <span className="font-medium text-gray-900">{item.label}</span>
+                    {item.sublabel && (
+                      <p className="text-xs text-gray-500">{item.sublabel}</p>
+                    )}
+                  </div>
                 </div>
                 <ChevronRight size={20} className="text-gray-400" />
               </button>
