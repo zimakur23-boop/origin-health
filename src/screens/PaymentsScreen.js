@@ -12,7 +12,8 @@ import {
   Smartphone,
   Landmark,
   Shield,
-  X
+  X,
+  Activity
 } from 'lucide-react';
 import { patientData } from '../data/store';
 
@@ -103,6 +104,7 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
   const PaymentModal = () => {
     const [processing, setProcessing] = useState(false);
     const [paymentNotes, setPaymentNotes] = useState('');
+    const [email, setEmail] = useState('');
     const [showReceipt, setShowReceipt] = useState(false);
     const [receiptData, setReceiptData] = useState(null);
 
@@ -110,9 +112,10 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
       setProcessing(true);
       setTimeout(() => {
         const receiptNum = `RCPT-${Date.now().toString().slice(-6)}`;
+        const trackingId = `TRK-${selectedBill.id}-${Date.now().toString().slice(-6)}`;
         const paidDate = new Date().toISOString();
         
-        // Update the bill status
+        // Update the bill status - PRINT TRACKING: mark individual items as paid
         setBillsList(prev => prev.map(bill => {
           if (bill.id === selectedBill.id) {
             return {
@@ -121,22 +124,55 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
               paidAmount: bill.totalAmount,
               pendingAmount: 0,
               receiptNumber: receiptNum,
+              trackingId: trackingId,
               paidDate: paidDate,
               paymentMethod: paymentMethod,
-              paymentNotes: paymentNotes
+              paymentNotes: paymentNotes,
+              // Mark all items as paid (print tracking at service level)
+              items: (bill.items || []).map(item => ({
+                ...item,
+                paid: true,
+                paidAt: paidDate,
+                paymentTrackingId: trackingId
+              }))
             };
           }
           return bill;
         }));
         
+        // Save email for backup if provided
+        if (email) {
+          localStorage.setItem('origin_backup_email', email);
+        }
+        
+        // Store payment tracking data for cross-reference
+        const paymentTrackingData = {
+          trackingId,
+          receiptNumber: receiptNum,
+          billId: selectedBill.id,
+          hospital: selectedBill.hospital,
+          services: (selectedBill.items || []).map(i => i.item),
+          paidDate,
+          email,
+          amount: selectedBill.totalAmount
+        };
+        
+        // Save to localStorage for persistence (would be API call in production)
+        const existingTracking = JSON.parse(localStorage.getItem('origin_payment_tracking') || '[]');
+        existingTracking.push(paymentTrackingData);
+        localStorage.setItem('origin_payment_tracking', JSON.stringify(existingTracking));
+        
         setReceiptData({
           receiptNumber: receiptNum,
+          trackingId: trackingId,
           paidDate: paidDate,
           hospital: selectedBill.hospital,
           description: selectedBill.description,
           totalAmount: selectedBill.totalAmount,
           paymentMethod: paymentMethod,
-          notes: paymentNotes
+          notes: paymentNotes,
+          email: email,
+          services: (selectedBill.items || []).map(i => i.item)
         });
         
         setProcessing(false);
@@ -148,22 +184,34 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
       setShowReceipt(false);
       setShowPaymentModal(false);
       setPaymentNotes('');
+      setEmail('');
       setReceiptData(null);
     };
 
     const handleDownloadReceipt = () => {
+      const servicesList = (receiptData.services || []).map(s => `  - ${s}`).join('\n');
       const receiptText = `
 ORIGIN HEALTH - PAYMENT RECEIPT
 ================================
 Receipt No: ${receiptData.receiptNumber}
+Tracking ID: ${receiptData.trackingId}
 Date: ${new Date(receiptData.paidDate).toLocaleString()}
+Email: ${receiptData.email || 'Not provided'}
 
 Hospital: ${receiptData.hospital}
 Service: ${receiptData.description}
 
+Services Paid For:
+${servicesList}
+
 Amount Paid: KES ${receiptData.totalAmount.toLocaleString()}
 Payment Method: ${receiptData.paymentMethod}
 ${receiptData.notes ? `Notes: ${receiptData.notes}` : ''}
+
+---
+Print Tracking: This receipt links your payment to specific 
+medical services in your health record for complete audit trail.
+---
 
 Thank you for using ORIGIN Health!
       `;
@@ -196,6 +244,10 @@ Thank you for using ORIGIN Health!
                   <span className="font-mono font-medium">{receiptData.receiptNumber}</span>
                 </div>
                 <div className="flex justify-between mb-2">
+                  <span className="text-gray-600">Tracking ID:</span>
+                  <span className="font-mono text-emerald-600 text-sm">{receiptData.trackingId}</span>
+                </div>
+                <div className="flex justify-between mb-2">
                   <span className="text-gray-600">Date:</span>
                   <span className="font-medium">{new Date(receiptData.paidDate).toLocaleString()}</span>
                 </div>
@@ -211,6 +263,25 @@ Thank you for using ORIGIN Health!
                   <span className="text-gray-600">Method:</span>
                   <span className="font-medium capitalize">{receiptData.paymentMethod.replace('_', ' ')}</span>
                 </div>
+                {receiptData.email && (
+                  <div className="flex justify-between mt-2">
+                    <span className="text-gray-600">Receipt sent to:</span>
+                    <span className="font-medium text-sm">{receiptData.email}</span>
+                  </div>
+                )}
+                {receiptData.services && receiptData.services.length > 0 && (
+                  <div className="mt-3 pt-3 border-t border-gray-200">
+                    <span className="text-gray-600 text-sm">Services Paid:</span>
+                    <ul className="mt-1 space-y-1">
+                      {receiptData.services.map((service, idx) => (
+                        <li key={idx} className="text-sm text-gray-700 flex items-center gap-2">
+                          <CheckCircle2 size={12} className="text-emerald-500" />
+                          {service}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 {receiptData.notes && (
                   <div className="mt-3 pt-3 border-t border-gray-200">
                     <span className="text-gray-600 text-sm">Notes:</span>
@@ -359,6 +430,57 @@ Thank you for using ORIGIN Health!
               </div>
             </div>
 
+            {/* Print Tracking - Service Level Breakdown */}
+            <div className="bg-emerald-50 rounded-xl p-4 border border-emerald-100">
+              <div className="flex items-center gap-2 mb-3">
+                <Activity size={18} className="text-emerald-600" />
+                <p className="text-sm font-semibold text-emerald-900">Print Tracking: Services Being Paid</p>
+              </div>
+              <div className="space-y-2">
+                {(selectedBill.items || []).map((item, idx) => (
+                  <div key={idx} className="flex items-center justify-between text-sm">
+                    <div className="flex items-center gap-2">
+                      <div className={`w-2 h-2 rounded-full ${item.paid ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                      <span className={item.paid ? 'text-emerald-700 line-through' : 'text-gray-700'}>
+                        {item.item}
+                      </span>
+                    </div>
+                    <span className={`font-medium ${item.paid ? 'text-emerald-600' : 'text-gray-900'}`}>
+                      KES {item.cost.toLocaleString()}
+                      {item.paid && <span className="text-xs ml-1">(paid)</span>}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 pt-3 border-t border-emerald-200">
+                <div className="flex justify-between text-sm">
+                  <span className="text-emerald-800">Tracking ID:</span>
+                  <span className="font-mono text-emerald-700">TRK-{selectedBill.id}-{Date.now().toString().slice(-6)}</span>
+                </div>
+                <p className="text-xs text-emerald-600 mt-1">
+                  This payment will be linked to specific services in your health record for complete audit trail.
+                </p>
+              </div>
+            </div>
+
+            {/* Email for Receipt & Backup */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Email for Receipt & Data Backup *
+              </label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500"
+                placeholder="your@email.com"
+                required
+              />
+              <p className="text-xs text-gray-500 mt-1">
+                Receipt will be sent here. Used for data backup & recovery.
+              </p>
+            </div>
+
             {/* Payment Notes */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -376,7 +498,7 @@ Thank you for using ORIGIN Health!
             {/* Pay Button */}
             <button
               onClick={handlePayment}
-              disabled={processing}
+              disabled={processing || !email}
               className="w-full py-4 bg-primary-500 text-white font-semibold rounded-xl hover:bg-primary-600 disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {processing ? (
