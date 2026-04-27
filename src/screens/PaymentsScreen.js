@@ -1,0 +1,469 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  ChevronLeft, 
+  CreditCard, 
+  Wallet,
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  Plus,
+  Receipt,
+  Download,
+  Smartphone,
+  Landmark,
+  Shield,
+  X
+} from 'lucide-react';
+import { patientData } from '../data/store';
+
+const PaymentsScreen = ({ isDesktop, onBack }) => {
+  const [activeTab, setActiveTab] = useState('pending');
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [selectedBill, setSelectedBill] = useState(null);
+  const [paymentMethod, setPaymentMethod] = useState('mpesa');
+  const [billsList, setBillsList] = useState([]);
+
+  const { visitTabs } = patientData;
+
+  // Initialize bills from visit tabs
+  useEffect(() => {
+    const initialBills = visitTabs.map(v => ({
+      id: v.id,
+      hospital: v.hospitalName,
+      hospitalLogo: v.hospitalLogo,
+      description: `${v.department} Visit`,
+      date: v.openedAt,
+      totalAmount: v.totalCost,
+      paidAmount: v.amountPaid || 0,
+      pendingAmount: v.patientBalance,
+      paid: v.paymentStatus === 'paid'
+    }));
+    setBillsList(initialBills);
+  }, [visitTabs]);
+
+  // Use billsList if available, otherwise calculate from visit tabs
+  const bills = billsList.length > 0 ? {
+    pending: billsList.filter(b => !b.paid && b.pendingAmount > 0),
+    paid: billsList.filter(b => b.paid || b.pendingAmount === 0)
+  } : {
+    pending: visitTabs.filter(v => v.paymentStatus !== 'paid').map(v => ({
+      id: v.id,
+      hospital: v.hospitalName,
+      hospitalLogo: v.hospitalLogo,
+      description: `${v.department} Visit`,
+      date: v.openedAt,
+      totalAmount: v.totalCost,
+      paidAmount: v.amountPaid,
+      pendingAmount: v.patientBalance,
+      insurancePending: v.insurancePending,
+      status: v.patientBalance > 0 ? 'payment_required' : 'insurance_processing',
+      items: v.timeline.filter(t => t.cost > 0).map(t => ({
+        item: t.title,
+        cost: t.cost,
+        paid: t.paid
+      }))
+    })),
+    paid: visitTabs.filter(v => v.paymentStatus === 'paid').map(v => ({
+      id: v.id,
+      hospital: v.hospitalName,
+      hospitalLogo: v.hospitalLogo,
+      description: `${v.department} Visit`,
+      date: v.closedAt || v.openedAt,
+      totalAmount: v.totalCost,
+      paidAmount: v.totalCost,
+      pendingAmount: 0,
+      status: 'paid',
+      receiptNumber: `RCPT-${v.id.split('-')[2]}-001`,
+      items: v.timeline.filter(t => t.cost > 0).map(t => ({
+        item: t.title,
+        cost: t.cost,
+        paid: true
+      }))
+    }))
+  };
+
+  const formatDate = (dateStr) => {
+    if (!dateStr) return 'N/A';
+    return new Date(dateStr).toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    });
+  };
+
+  const PaymentModal = () => {
+    const [phoneNumber, setPhoneNumber] = useState('+254 712 345 678');
+    const [processing, setProcessing] = useState(false);
+
+    const handlePayment = () => {
+      setProcessing(true);
+      setTimeout(() => {
+        // Update the bill status
+        setBillsList(prev => prev.map(bill => {
+          if (bill.id === selectedBill.id) {
+            return {
+              ...bill,
+              paid: true,
+              paidAmount: bill.totalAmount,
+              pendingAmount: 0,
+              receiptNumber: `RCPT-${Date.now().toString().slice(-6)}`,
+              paidDate: new Date().toISOString()
+            };
+          }
+          return bill;
+        }));
+        setProcessing(false);
+        setShowPaymentModal(false);
+        alert(`Payment successful! Receipt: RCPT-${Date.now().toString().slice(-6)}. You will receive an M-Pesa confirmation shortly.`);
+      }, 2000);
+    };
+
+    return (
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <div className="bg-white rounded-2xl max-w-md w-full">
+          <div className="p-6 border-b border-gray-200">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-bold text-gray-900">Pay Bill</h2>
+              <button 
+                onClick={() => setShowPaymentModal(false)}
+                className="p-2 hover:bg-gray-100 rounded-lg"
+              >
+                <X size={20} />
+              </button>
+            </div>
+          </div>
+
+          <div className="p-6 space-y-6">
+            {/* Bill Summary */}
+            <div className="bg-gray-50 rounded-xl p-4">
+              <div className="flex items-center gap-3 mb-3">
+                <span className="text-2xl">{selectedBill.hospitalLogo}</span>
+                <div>
+                  <p className="font-semibold text-gray-900">{selectedBill.hospital}</p>
+                  <p className="text-sm text-gray-500">{selectedBill.description}</p>
+                </div>
+              </div>
+              <div className="border-t border-gray-200 pt-3">
+                <div className="flex justify-between text-sm mb-1">
+                  <span className="text-gray-600">Total Bill</span>
+                  <span className="font-medium">KES {selectedBill.totalAmount.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between text-sm mb-1">
+                  <span className="text-gray-600">Paid</span>
+                  <span className="font-medium text-emerald-600">KES {selectedBill.paidAmount.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between text-lg font-semibold mt-2 pt-2 border-t border-gray-200">
+                  <span className="text-gray-900">Balance Due</span>
+                  <span className="text-amber-600">KES {selectedBill.pendingAmount.toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Payment Methods */}
+            <div>
+              <p className="font-medium text-gray-900 mb-3">Select Payment Method</p>
+              <div className="space-y-2">
+                <button
+                  onClick={() => setPaymentMethod('mpesa')}
+                  className={`w-full flex items-center gap-3 p-4 border-2 rounded-xl transition-colors ${
+                    paymentMethod === 'mpesa' 
+                      ? 'border-primary-500 bg-primary-50' 
+                      : 'border-gray-200 hover:border-primary-300'
+                  }`}
+                >
+                  <div className="w-10 h-10 bg-emerald-100 rounded-lg flex items-center justify-center">
+                    <Smartphone size={20} className="text-emerald-600" />
+                  </div>
+                  <div className="flex-1 text-left">
+                    <p className="font-medium text-gray-900">M-Pesa</p>
+                    <p className="text-sm text-gray-500">Pay via M-Pesa mobile money</p>
+                  </div>
+                  {paymentMethod === 'mpesa' && <CheckCircle2 size={20} className="text-primary-500" />}
+                </button>
+
+                <button
+                  onClick={() => setPaymentMethod('card')}
+                  className={`w-full flex items-center gap-3 p-4 border-2 rounded-xl transition-colors ${
+                    paymentMethod === 'card' 
+                      ? 'border-primary-500 bg-primary-50' 
+                      : 'border-gray-200 hover:border-primary-300'
+                  }`}
+                >
+                  <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
+                    <CreditCard size={20} className="text-blue-600" />
+                  </div>
+                  <div className="flex-1 text-left">
+                    <p className="font-medium text-gray-900">Credit/Debit Card</p>
+                    <p className="text-sm text-gray-500">Visa, Mastercard, Amex</p>
+                  </div>
+                  {paymentMethod === 'card' && <CheckCircle2 size={20} className="text-primary-500" />}
+                </button>
+
+                <button
+                  onClick={() => setPaymentMethod('bank')}
+                  className={`w-full flex items-center gap-3 p-4 border-2 rounded-xl transition-colors ${
+                    paymentMethod === 'bank' 
+                      ? 'border-primary-500 bg-primary-50' 
+                      : 'border-gray-200 hover:border-primary-300'
+                  }`}
+                >
+                  <div className="w-10 h-10 bg-amber-100 rounded-lg flex items-center justify-center">
+                    <Landmark size={20} className="text-amber-600" />
+                  </div>
+                  <div className="flex-1 text-left">
+                    <p className="font-medium text-gray-900">Bank Transfer</p>
+                    <p className="text-sm text-gray-500">Direct bank transfer</p>
+                  </div>
+                  {paymentMethod === 'bank' && <CheckCircle2 size={20} className="text-primary-500" />}
+                </button>
+
+                <button
+                  onClick={() => setPaymentMethod('insurance')}
+                  className={`w-full flex items-center gap-3 p-4 border-2 rounded-xl transition-colors ${
+                    paymentMethod === 'insurance' 
+                      ? 'border-primary-500 bg-primary-50' 
+                      : 'border-gray-200 hover:border-primary-300'
+                  }`}
+                >
+                  <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center">
+                    <Shield size={20} className="text-purple-600" />
+                  </div>
+                  <div className="flex-1 text-left">
+                    <p className="font-medium text-gray-900">Insurance Claim</p>
+                    <p className="text-sm text-gray-500">Submit to NHIF/Private Insurance</p>
+                  </div>
+                  {paymentMethod === 'insurance' && <CheckCircle2 size={20} className="text-primary-500" />}
+                </button>
+              </div>
+            </div>
+
+            {/* M-Pesa Phone Input */}
+            {paymentMethod === 'mpesa' && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  M-Pesa Phone Number
+                </label>
+                <input
+                  type="tel"
+                  value={phoneNumber}
+                  onChange={(e) => setPhoneNumber(e.target.value)}
+                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  placeholder="e.g., +254 712 345 678"
+                />
+              </div>
+            )}
+
+            {/* Pay Button */}
+            <button
+              onClick={handlePayment}
+              disabled={processing}
+              className="w-full py-4 bg-primary-500 text-white font-semibold rounded-xl hover:bg-primary-600 disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              {processing ? (
+                <>
+                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  Processing...
+                </>
+              ) : (
+                <>
+                  <Wallet size={20} />
+                  Pay KES {selectedBill.pendingAmount.toLocaleString()}
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="min-h-full bg-gray-50">
+      {/* Header */}
+      <div className={`bg-white border-b border-gray-200 ${isDesktop ? 'px-8 py-6' : 'px-4 py-4'}`}>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            {onBack && (
+              <button 
+                onClick={onBack}
+                className="p-2 hover:bg-gray-100 rounded-xl"
+              >
+                <ChevronLeft size={24} />
+              </button>
+            )}
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">Payments & Bills</h1>
+              <p className="text-gray-500">Manage your medical expenses</p>
+            </div>
+          </div>
+          <div className="flex gap-3">
+            <button className="flex items-center gap-2 px-4 py-2 border-2 border-gray-200 text-gray-700 rounded-xl hover:bg-gray-50">
+              <Receipt size={20} />
+              <span className="hidden sm:inline">View Receipts</span>
+            </button>
+            <button className="flex items-center gap-2 px-4 py-2 bg-primary-500 text-white rounded-xl hover:bg-primary-600">
+              <Plus size={20} />
+              <span className="hidden sm:inline">Add Payment Method</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Summary Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6">
+          <div className="bg-gradient-to-br from-amber-50 to-orange-50 rounded-xl p-4 border border-amber-200">
+            <p className="text-sm text-amber-700 mb-1">Total Pending</p>
+            <p className="text-2xl font-bold text-amber-800">
+              KES {bills.pending.reduce((sum, b) => sum + b.pendingAmount, 0).toLocaleString()}
+            </p>
+          </div>
+          <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl p-4 border border-blue-200">
+            <p className="text-sm text-blue-700 mb-1">Insurance Processing</p>
+            <p className="text-2xl font-bold text-blue-800">
+              KES {bills.pending.reduce((sum, b) => sum + (b.insurancePending || 0), 0).toLocaleString()}
+            </p>
+          </div>
+          <div className="bg-gradient-to-br from-emerald-50 to-green-50 rounded-xl p-4 border border-emerald-200">
+            <p className="text-sm text-emerald-700 mb-1">Total Paid (This Year)</p>
+            <p className="text-2xl font-bold text-emerald-800">
+              KES {bills.paid.reduce((sum, b) => sum + b.totalAmount, 0).toLocaleString()}
+            </p>
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex gap-1 mt-6 border-b border-gray-200">
+          {['pending', 'paid'].map(tab => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`px-4 py-3 text-sm font-medium capitalize border-b-2 transition-colors ${
+                activeTab === tab
+                  ? 'border-primary-500 text-primary-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              {tab} ({bills[tab].length})
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Content */}
+      <div className={`${isDesktop ? 'p-8' : 'p-4'}`}>
+        <div className="max-w-4xl mx-auto space-y-4">
+          {bills[activeTab].map(bill => (
+            <div 
+              key={bill.id}
+              className="bg-white rounded-2xl p-6 shadow-soft border border-gray-100"
+            >
+              <div className="flex items-start justify-between mb-4">
+                <div className="flex items-center gap-4">
+                  <div className="w-14 h-14 bg-gradient-to-br from-primary-100 to-primary-200 rounded-2xl flex items-center justify-center text-3xl">
+                    {bill.hospitalLogo}
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-gray-900">{bill.hospital}</h3>
+                    <p className="text-gray-500">{bill.description}</p>
+                    <p className="text-sm text-gray-400">{formatDate(bill.date)}</p>
+                  </div>
+                </div>
+                <div className="text-right">
+                  {bill.status === 'paid' ? (
+                    <span className="inline-flex items-center gap-1 px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-sm font-medium">
+                      <CheckCircle2 size={14} />
+                      Paid
+                    </span>
+                  ) : bill.status === 'insurance_processing' ? (
+                    <span className="inline-flex items-center gap-1 px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-medium">
+                      <Clock size={14} />
+                      Insurance Processing
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-sm font-medium">
+                      <AlertCircle size={14} />
+                      Payment Required
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Cost Breakdown */}
+              <div className="bg-gray-50 rounded-xl p-4 mb-4">
+                <p className="text-sm font-medium text-gray-700 mb-3">Bill Breakdown</p>
+                <div className="space-y-2">
+                  {bill.items.map((item, idx) => (
+                    <div key={idx} className="flex justify-between text-sm">
+                      <span className="text-gray-600">{item.item}</span>
+                      <span className={`font-medium ${item.paid ? 'text-emerald-600' : 'text-gray-900'}`}>
+                        KES {item.cost.toLocaleString()}
+                        {item.paid && <span className="text-xs ml-1">(paid)</span>}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="border-t border-gray-200 pt-2 mt-2">
+                    <div className="flex justify-between font-semibold">
+                      <span className="text-gray-900">Total</span>
+                      <span className="text-gray-900">KES {bill.totalAmount.toLocaleString()}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex gap-3">
+                {bill.status === 'paid' ? (
+                  <>
+                    <button className="flex-1 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600 flex items-center justify-center gap-2">
+                      <Download size={18} />
+                      Download Receipt
+                    </button>
+                    <button className="flex-1 py-2 border-2 border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50">
+                      View Details
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {bill.pendingAmount > 0 && (
+                      <button 
+                        onClick={() => {
+                          setSelectedBill(bill);
+                          setShowPaymentModal(true);
+                        }}
+                        className="flex-1 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 flex items-center justify-center gap-2"
+                      >
+                        <Wallet size={18} />
+                        Pay KES {bill.pendingAmount.toLocaleString()}
+                      </button>
+                    )}
+                    <button className="flex-1 py-2 border-2 border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50 flex items-center justify-center gap-2">
+                      <Receipt size={18} />
+                      View Bill
+                    </button>
+                    {bill.insurancePending > 0 && (
+                      <button className="flex-1 py-2 border-2 border-blue-200 text-blue-600 rounded-lg hover:bg-blue-50">
+                        Check Insurance
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          ))}
+
+          {bills[activeTab].length === 0 && (
+            <div className="text-center py-12">
+              <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Receipt size={40} className="text-gray-400" />
+              </div>
+              <p className="text-gray-500">No {activeTab} bills</p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {showPaymentModal && selectedBill && <PaymentModal />}
+    </div>
+  );
+};
+
+export default PaymentsScreen;
