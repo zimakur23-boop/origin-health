@@ -20,10 +20,12 @@ import OriginOnboardingScreen from './screens/OriginOnboardingScreen';
 import OriginUpgradeScreen from './screens/OriginUpgradeScreen';
 import ClinicalCasesScreen from './screens/ClinicalCasesScreen';
 import PatientTimelineScreen from './screens/PatientTimelineScreen';
+import SupportDashboardScreen from './screens/SupportDashboardScreen';
 import BottomNav from './components/BottomNav';
 import DesktopSidebar from './components/DesktopSidebar';
 import Header from './components/Header';
 import { patientData } from './data/store';
+import sessionTrackingService from './services/sessionTrackingService';
 
 function App() {
   const [currentScreen, setCurrentScreen] = useState('home');
@@ -235,6 +237,12 @@ function App() {
             onNavigate={handleNavigate}
           />
         );
+      case 'support-dashboard':
+        return (
+          <SupportDashboardScreen 
+            isDesktop={isDesktop}
+          />
+        );
       default:
         return (
           <HomeScreen 
@@ -252,6 +260,16 @@ function App() {
   if (showOnboarding && currentScreen !== 'origin-onboarding') {
     setCurrentScreen('origin-onboarding');
   }
+
+  // Track page views for cross-device session tracking
+  useEffect(() => {
+    const email = localStorage.getItem('origin_backup_email');
+    sessionTrackingService.recordTouchpoint('page_view', {
+      screen: currentScreen,
+      isDesktop,
+      timestamp: new Date().toISOString()
+    }, email);
+  }, [currentScreen, isDesktop]);
 
   // Desktop Layout
   if (isDesktop) {
@@ -344,7 +362,8 @@ function getScreenTitle(screen) {
     'origin-upgrade': 'Upgrade Origin',
     'visit-tab': 'Visit Details',
     'clinical-cases': 'My Clinical Cases',
-    'patient-timeline': 'Patient Timeline'
+    'patient-timeline': 'Patient Timeline',
+    'support-dashboard': 'Support Dashboard'
   };
   return titles[screen] || 'ORIGIN';
 }
