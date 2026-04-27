@@ -108,12 +108,19 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
     const [showReceipt, setShowReceipt] = useState(false);
     const [receiptData, setReceiptData] = useState(null);
 
+    // Calculate ORIGIN service fee (1.5%)
+    const originFee = Math.round(selectedBill.pendingAmount * 0.015);
+    const hospitalReceives = selectedBill.pendingAmount - originFee;
+
     const handlePayment = () => {
       setProcessing(true);
       setTimeout(() => {
         const receiptNum = `RCPT-${Date.now().toString().slice(-6)}`;
         const trackingId = `TRK-${selectedBill.id}-${Date.now().toString().slice(-6)}`;
         const paidDate = new Date().toISOString();
+        
+        // Calculate fee for this transaction
+        const feeAmount = Math.round(selectedBill.pendingAmount * 0.015);
         
         // Update the bill status - PRINT TRACKING: mark individual items as paid
         setBillsList(prev => prev.map(bill => {
@@ -154,8 +161,24 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
           services: (selectedBill.items || []).map(i => i.item),
           paidDate,
           email,
-          amount: selectedBill.totalAmount
+          amount: selectedBill.totalAmount,
+          originFee: feeAmount,
+          hospitalReceives: selectedBill.totalAmount - feeAmount
         };
+        
+        // Track ORIGIN fee revenue
+        const revenueData = JSON.parse(localStorage.getItem('origin_revenue') || '{"fees": 0, "transactions": 0, "history": []}');
+        revenueData.fees += feeAmount;
+        revenueData.transactions += 1;
+        revenueData.history.push({
+          date: paidDate,
+          billId: selectedBill.id,
+          hospital: selectedBill.hospital,
+          totalAmount: selectedBill.totalAmount,
+          originFee: feeAmount,
+          hospitalReceives: selectedBill.totalAmount - feeAmount
+        });
+        localStorage.setItem('origin_revenue', JSON.stringify(revenueData));
         
         // Save to localStorage for persistence (would be API call in production)
         const existingTracking = JSON.parse(localStorage.getItem('origin_payment_tracking') || '[]');
@@ -172,7 +195,9 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
           paymentMethod: paymentMethod,
           notes: paymentNotes,
           email: email,
-          services: (selectedBill.items || []).map(i => i.item)
+          services: (selectedBill.items || []).map(i => i.item),
+          originFee: feeAmount,
+          hospitalReceives: selectedBill.totalAmount - feeAmount
         });
         
         setProcessing(false);
@@ -190,6 +215,8 @@ const PaymentsScreen = ({ isDesktop, onBack }) => {
 
     const handleDownloadReceipt = () => {
       const servicesList = (receiptData.services || []).map(s => `  - ${s}`).join('\n');
+      const feeAmount = receiptData.originFee || Math.round(receiptData.totalAmount * 0.015);
+      const hospitalAmount = receiptData.hospitalReceives || (receiptData.totalAmount - feeAmount);
       const receiptText = `
 ORIGIN HEALTH - PAYMENT RECEIPT
 ================================
@@ -204,14 +231,24 @@ Service: ${receiptData.description}
 Services Paid For:
 ${servicesList}
 
-Amount Paid: KES ${receiptData.totalAmount.toLocaleString()}
-Payment Method: ${receiptData.paymentMethod}
+PAYMENT BREAKDOWN
+-----------------
+Bill Amount:          KES ${receiptData.totalAmount.toLocaleString()}
+ORIGIN Fee (1.5%):  -KES ${feeAmount.toLocaleString()}
+                     ------------------
+Hospital Receives:   KES ${hospitalAmount.toLocaleString()}
+
+Amount You Paid:    KES ${receiptData.totalAmount.toLocaleString()}
+Payment Method:     ${receiptData.paymentMethod}
 ${receiptData.notes ? `Notes: ${receiptData.notes}` : ''}
 
 ---
 Print Tracking: This receipt links your payment to specific 
 medical services in your health record for complete audit trail.
 ---
+
+ORIGIN Service Fee covers: Secure payment processing, instant 
+receipt delivery, and health record linking.
 
 Thank you for using ORIGIN Health!
       `;
@@ -258,6 +295,14 @@ Thank you for using ORIGIN Health!
                 <div className="flex justify-between mb-2">
                   <span className="text-gray-600">Amount:</span>
                   <span className="font-bold text-emerald-600">KES {receiptData.totalAmount.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between mb-2 text-sm">
+                  <span className="text-blue-600">ORIGIN Fee (1.5%):</span>
+                  <span className="font-medium text-blue-600">KES {receiptData.originFee?.toLocaleString() || '0'}</span>
+                </div>
+                <div className="flex justify-between mb-2 text-sm">
+                  <span className="text-gray-600">Hospital Receives:</span>
+                  <span className="font-medium text-gray-700">KES {receiptData.hospitalReceives?.toLocaleString() || receiptData.totalAmount.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-600">Method:</span>
@@ -493,6 +538,36 @@ Thank you for using ORIGIN Health!
                 placeholder="Add any notes about this payment..."
                 rows={3}
               />
+            </div>
+
+            {/* ORIGIN Service Fee Breakdown */}
+            <div className="bg-blue-50 rounded-xl p-4 border border-blue-100">
+              <div className="flex items-center gap-2 mb-3">
+                <Receipt size={18} className="text-blue-600" />
+                <p className="text-sm font-semibold text-blue-900">Payment Breakdown</p>
+              </div>
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-gray-700">Bill Amount:</span>
+                  <span className="font-medium">KES {selectedBill.pendingAmount.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-blue-700">ORIGIN Service Fee (1.5%):</span>
+                  <span className="font-medium text-blue-700">KES {originFee.toLocaleString()}</span>
+                </div>
+                <div className="border-t border-blue-200 pt-2 mt-2">
+                  <div className="flex justify-between">
+                    <span className="text-gray-800 font-medium">Total You'll Pay:</span>
+                    <span className="font-bold text-gray-900">KES {selectedBill.pendingAmount.toLocaleString()}</span>
+                  </div>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Hospital receives: KES {hospitalReceives.toLocaleString()}
+                  </p>
+                </div>
+              </div>
+              <p className="text-xs text-blue-600 mt-3">
+                Fee covers secure payment processing, instant receipt delivery, and health record linking.
+              </p>
             </div>
 
             {/* Pay Button */}

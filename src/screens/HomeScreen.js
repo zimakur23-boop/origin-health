@@ -17,7 +17,8 @@ import {
   Calendar,
   Search,
   Activity as ClinicalIcon,
-  CheckCircle2
+  CheckCircle2,
+  TrendingUp
 } from 'lucide-react';
 
 const HomeScreen = ({ onEmergencyClick, onVisitSelect, onNavigate, onHealthCategorySelect, isDesktop }) => {
@@ -419,22 +420,22 @@ const HomeScreen = ({ onEmergencyClick, onVisitSelect, onNavigate, onHealthCateg
               <p className="text-sm font-medium text-gray-900">Search</p>
             </button>
             <button 
-              onClick={() => onNavigate('patient-timeline')}
+              onClick={() => onNavigate('revenue-dashboard')}
               className="p-4 bg-white rounded-xl shadow-soft border border-gray-100 hover:shadow-medium transition-all text-center"
             >
-              <div className="w-12 h-12 bg-teal-100 rounded-xl flex items-center justify-center mx-auto mb-2">
-                <ClinicalIcon size={24} className="text-teal-600" />
+              <div className="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center mx-auto mb-2">
+                <TrendingUp size={24} className="text-green-600" />
               </div>
-              <p className="text-sm font-medium text-gray-900">My Cases</p>
+              <p className="text-sm font-medium text-gray-900">Revenue</p>
             </button>
             <button 
               onClick={onEmergencyClick}
-              className="p-4 bg-gradient-to-br from-red-500 to-red-600 rounded-xl shadow-medium hover:shadow-strong transition-all text-center text-white"
+              className="p-4 bg-white rounded-xl shadow-soft border border-gray-100 hover:shadow-medium transition-all text-center"
             >
-              <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center mx-auto mb-2">
-                <Heart size={24} />
+              <div className="w-12 h-12 bg-red-100 rounded-xl flex items-center justify-center mx-auto mb-2">
+                <AlertTriangle size={24} className="text-red-600" />
               </div>
-              <p className="text-sm font-medium">Emergency</p>
+              <p className="text-sm font-medium text-gray-900">Emergency</p>
             </button>
           </div>
         </div>
