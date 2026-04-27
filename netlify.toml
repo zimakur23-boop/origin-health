@@ -1,0 +1,85 @@
+[build]
+  # Build command for the frontend
+  command = "npm run build"
+  
+  # Directory to publish (relative to root)
+  publish = "build"
+  
+  # Node.js version
+  environment = { NODE_VERSION = "18" }
+
+# Redirect rules for SPA (Single Page Application)
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Headers for security
+[[headers]]
+  for = "/*"
+  [headers.values]
+    # Content Security Policy
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.origin.health; frame-ancestors 'none'; upgrade-insecure-requests"
+    
+    # Prevent XSS
+    X-XSS-Protection = "1; mode=block"
+    
+    # Prevent clickjacking
+    X-Frame-Options = "DENY"
+    
+    # Prevent MIME type sniffing
+    X-Content-Type-Options = "nosniff"
+    
+    # Referrer policy
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    
+    # HSTS (HTTPS Strict Transport Security)
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains; preload"
+    
+    # Permissions policy
+    Permissions-Policy = "geolocation=(self), microphone=(self), camera=(self)"
+
+# Cache headers for static assets
+[[headers]]
+  for = "/static/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# API proxy configuration
+[[redirects]]
+  from = "/api/*"
+  to = "https://api.origin.health/:splat"
+  status = 200
+  force = true
+  [redirects.headers]
+    X-From = "Netlify"
+
+# FHIR API proxy
+[[redirects]]
+  from = "/fhir/*"
+  to = "https://api.origin.health/fhir/:splat"
+  status = 200
+  force = true
+
+# Functions directory (for serverless functions if needed)
+[functions]
+  directory = "netlify/functions"
+
+# Build settings
+[build.processing]
+  skip_processing = false
+[build.processing.css]
+  bundle = true
+  minify = true
+[build.processing.js]
+  bundle = true
+  minify = true
+[build.processing.html]
+  pretty_urls = true
+[build.processing.images]
+  compress = true
+
+# Deploy settings
+[deploy]
+  # Production branch
+  production_branch = "main"

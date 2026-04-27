@@ -24,6 +24,7 @@ import SupportDashboardScreen from './screens/SupportDashboardScreen';
 import UpgradeScreen from './screens/UpgradeScreen';
 import InviteScreen from './screens/InviteScreen';
 import RevenueDashboardScreen from './screens/RevenueDashboardScreen';
+import MaternalHealthScreen from './screens/MaternalHealthScreen';
 import BottomNav from './components/BottomNav';
 import DesktopSidebar from './components/DesktopSidebar';
 import Header from './components/Header';
@@ -266,12 +267,9 @@ function App() {
           />
         );
       case 'revenue-dashboard':
-        return (
-          <RevenueDashboardScreen 
-            isDesktop={isDesktop}
-            onBack={() => setCurrentScreen('home')}
-          />
-        );
+        return <RevenueDashboardScreen onNavigate={setCurrentScreen} />;
+      case 'maternal-health':
+        return <MaternalHealthScreen onNavigate={setCurrentScreen} />;
       default:
         return (
           <HomeScreen 
@@ -395,7 +393,8 @@ function getScreenTitle(screen) {
     'support-dashboard': 'Support Dashboard',
     'upgrade': 'Our Mission - Free Forever',
     'invite': 'Spread the Word',
-    'revenue-dashboard': 'Revenue Dashboard'
+    'revenue-dashboard': 'Revenue Dashboard',
+    'maternal-health': 'Maternal Health'
   };
   return titles[screen] || 'ORIGIN';
 }

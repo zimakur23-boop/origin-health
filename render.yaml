@@ -1,0 +1,46 @@
+# Render.com Deployment Configuration
+# This file tells Render how to deploy your backend API
+
+services:
+  # Backend API Service
+  - type: web
+    name: origin-api
+    runtime: node
+    buildCommand: cd server && npm install
+    startCommand: cd server && npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: DATABASE_URL
+        sync: false  # Set this in Render dashboard
+      - key: JWT_SECRET
+        sync: false  # Set this in Render dashboard
+      - key: MPESA_CONSUMER_KEY
+        sync: false
+      - key: MPESA_CONSUMER_SECRET
+        sync: false
+      - key: MPESA_PASSKEY
+        sync: false
+      - key: MPESA_SHORTCODE
+        sync: false
+      - key: FRONTEND_URL
+        value: https://origin-health.vercel.app
+      - key: ENCRYPTION_KEY
+        sync: false
+    healthCheckPath: /health
+    autoDeploy: true
+
+  # PostgreSQL Database (Managed by Render)
+  - type: pserv
+    name: origin-db
+    runtime: docker
+    dockerfilePath: ./server/database/Dockerfile
+    envVars:
+      - key: POSTGRES_DB
+        value: origin_health
+      - key: POSTGRES_USER
+        value: origin_user
+      - key: POSTGRES_PASSWORD
+        sync: false

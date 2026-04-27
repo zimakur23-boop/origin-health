@@ -1,5 +1,6 @@
 import React from 'react';
 import Header from '../components/Header';
+import PatientOverview from '../components/PatientOverview';
 import { patientData } from '../data/store';
 import { 
   ChevronRight, 
@@ -18,7 +19,8 @@ import {
   Search,
   Activity as ClinicalIcon,
   CheckCircle2,
-  TrendingUp
+  TrendingUp,
+  Baby
 } from 'lucide-react';
 
 const HomeScreen = ({ onEmergencyClick, onVisitSelect, onNavigate, onHealthCategorySelect, isDesktop }) => {
@@ -105,13 +107,18 @@ const HomeScreen = ({ onEmergencyClick, onVisitSelect, onNavigate, onHealthCateg
             <div className="flex-1">
               <div className="flex items-center gap-2 mb-2">
                 <Shield size={16} className="text-primary-200" />
-                <span className="text-xs text-primary-200 font-medium tracking-wide uppercase">Your Health Identity</span>
+                <span className="text-xs text-primary-200 font-medium tracking-wide uppercase">
+                  Universal Health Platform
+                </span>
               </div>
               <h1 className={`font-bold mb-2 ${isDesktop ? 'text-3xl' : 'text-2xl'}`}>
                 Hello, {profile.firstName} 👋
               </h1>
               <p className="text-primary-100 text-sm mb-4">
-                Your complete health record is secure and accessible
+                Your Health, Connected. One record works at every hospital.
+              </p>
+              <p className="text-xs text-primary-200 mb-4">
+                Free. Forever. For Everyone.
               </p>
               
               <div className="flex flex-wrap gap-3">
@@ -147,6 +154,11 @@ const HomeScreen = ({ onEmergencyClick, onVisitSelect, onNavigate, onHealthCateg
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Patient Overview - Comprehensive Health Summary */}
+        <div className={`${isDesktop ? 'px-8' : 'px-4'} py-6`}>
+          <PatientOverview onNavigate={onNavigate} />
         </div>
 
         {/* Active Visit Tab - Featured */}
@@ -427,6 +439,15 @@ const HomeScreen = ({ onEmergencyClick, onVisitSelect, onNavigate, onHealthCateg
                 <TrendingUp size={24} className="text-green-600" />
               </div>
               <p className="text-sm font-medium text-gray-900">Revenue</p>
+            </button>
+            <button 
+              onClick={() => onNavigate('maternal-health')}
+              className="p-4 bg-white rounded-xl shadow-soft border border-gray-100 hover:shadow-medium transition-all text-center"
+            >
+              <div className="w-12 h-12 bg-pink-100 rounded-xl flex items-center justify-center mx-auto mb-2">
+                <Baby size={24} className="text-pink-600" />
+              </div>
+              <p className="text-sm font-medium text-gray-900">Maternal</p>
             </button>
             <button 
               onClick={onEmergencyClick}

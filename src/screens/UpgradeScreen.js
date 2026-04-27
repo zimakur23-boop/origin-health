@@ -56,19 +56,19 @@ const UpgradeScreen = ({ isDesktop, onBack }) => {
       <div className={`${isDesktop ? 'p-8' : 'p-4'}`}>
         <div className="max-w-5xl mx-auto space-y-8">
           
-          {/* Hero - Free Forever */}
+          {/* Hero - Universal Mission */}
           <div className="bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-3xl p-8 text-white text-center">
             <div className="w-20 h-20 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-6">
               <Gift size={40} />
             </div>
-            <h2 className="text-3xl font-bold mb-4">Origin is Free. Forever.</h2>
+            <h2 className="text-3xl font-bold mb-4">Your Health, Connected</h2>
             <p className="text-lg text-white/90 max-w-2xl mx-auto mb-6">
-              Just like WhatsApp, we believe everyone deserves access to their health data. 
-              No subscriptions. No hidden fees. No ads.
+              One Patient. One Record. Every Hospital.<br />
+              Just like WhatsApp, we believe everyone deserves access to their health data.
             </p>
             <div className="inline-flex items-center gap-2 px-4 py-2 bg-white/20 rounded-full text-sm">
               <Shield size={16} />
-              <span>Your health data is yours. Always.</span>
+              <span>Free. Forever. For Everyone.</span>
             </div>
           </div>
 

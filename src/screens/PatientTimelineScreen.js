@@ -6,11 +6,12 @@
 
 import React, { useState } from 'react';
 import Header from '../components/Header';
+import fhirService from '../services/fhirService';
 import { 
   Activity, ChevronDown, ChevronRight, FileText, Share2, 
-  Download, Plus, Building2, AlertCircle, CheckCircle2,
+  Plus, Building2, AlertCircle, CheckCircle2,
   Search, MoreHorizontal, Stethoscope, FlaskConical,
-  ArrowUpDown
+  ArrowUpDown, Database
 } from 'lucide-react';
 
 // Mock patient data
@@ -230,6 +231,53 @@ const PatientTimelineScreen = ({ isDesktop, onBack, onNavigate }) => {
   const [patient] = useState(PATIENT_DATA);
   const [events] = useState(TIMELINE_EVENTS);
   const [caseInfo] = useState(CASE_DATA);
+
+  // FHIR Export Handler
+  const handleExportFHIR = () => {
+    const clinicalCase = {
+      id: caseInfo?.caseId || 'case-001',
+      title: caseInfo?.title || 'Clinical Case',
+      hospitalId: caseInfo?.hospital?.id,
+      createdAt: caseInfo?.createdAt,
+      updatedAt: caseInfo?.updatedAt,
+      events: events.map(event => ({
+        id: event.id,
+        event_type: event.type,
+        clinicalNote: event.title || event.note,
+        reasoning: event.description,
+        createdAt: event.date,
+        trust_score: event.trust,
+        created_by: event.doctor?.name,
+        evidence: event.evidence
+      }))
+    };
+
+    const patientData = {
+      healthId: patient?.profile?.healthId,
+      name: `${patient?.profile?.firstName} ${patient?.profile?.lastName}`,
+      gender: patient?.profile?.gender,
+      dateOfBirth: patient?.profile?.birthDate,
+      phone: patient?.profile?.phone,
+      address: patient?.profile?.address,
+      emergencyContact: patient?.emergencyContact
+    };
+
+    const fhirBundle = fhirService.generateFHIRBundle(clinicalCase, patientData);
+    
+    // Validate the bundle
+    const validation = fhirService.validateFHIRBundle(fhirBundle);
+    if (!validation.valid) {
+      console.error('FHIR Validation Errors:', validation.errors);
+      alert('Export validation failed. Check console for details.');
+      return;
+    }
+
+    // Download the bundle
+    const filename = `origin-health-fhir-${patientData.healthId || 'record'}-${new Date().toISOString().split('T')[0]}.json`;
+    fhirService.downloadFHIRBundle(fhirBundle, filename);
+    
+    console.log('FHIR Bundle exported successfully:', fhirBundle);
+  };
 
   const tabs = [
     { id: 'timeline', label: 'Timeline' },
@@ -479,9 +527,12 @@ const PatientTimelineScreen = ({ isDesktop, onBack, onNavigate }) => {
                     <Share2 size={16} className="text-primary-600" />
                     <span>Share Record</span>
                   </button>
-                  <button className="flex items-center gap-2 p-3 bg-gray-50 rounded-xl hover:bg-gray-100 transition-colors text-sm">
-                    <Download size={16} className="text-primary-600" />
-                    <span>Download ID Card</span>
+                  <button 
+                    onClick={handleExportFHIR}
+                    className="flex items-center gap-2 p-3 bg-gray-50 rounded-xl hover:bg-gray-100 transition-colors text-sm"
+                  >
+                    <Database size={16} className="text-emerald-600" />
+                    <span>Export FHIR</span>
                   </button>
                   <button className="flex items-center gap-2 p-3 bg-gray-50 rounded-xl hover:bg-gray-100 transition-colors text-sm">
                     <Plus size={16} className="text-primary-600" />

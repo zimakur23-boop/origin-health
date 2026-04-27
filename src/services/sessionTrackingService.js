@@ -44,8 +44,8 @@ class SessionTrackingService {
       navigator.userAgent,
       navigator.language,
       navigator.platform,
-      screen.width + 'x' + screen.height,
-      screen.colorDepth,
+      window.screen.width + 'x' + window.screen.height,
+      window.screen.colorDepth,
       new Date().getTimezoneOffset(),
       !!window.sessionStorage,
       !!window.localStorage,
@@ -98,7 +98,7 @@ class SessionTrackingService {
       lastActivity: this.sessionStartTime,
       userAgent: navigator.userAgent,
       platform: navigator.platform,
-      screenSize: `${screen.width}x${screen.height}`,
+      screenSize: `${window.screen.width}x${window.screen.height}`,
       touchpoints: []
     };
 
@@ -262,12 +262,12 @@ class SessionTrackingService {
    * Get tracking summary for support/dashboard
    */
   getTrackingSummary(email = null) {
-    const currentSession = this.getCurrentSession();
+    const currentSessionData = this.getCurrentSession();
     const history = this.getSessionHistory();
     const crossDevice = email ? this.getCrossDeviceData(email) : null;
 
     return {
-      currentSession: {
+      currentSession: currentSessionData || {
         sessionId: this.sessionId,
         trackingId: this.trackingId,
         deviceFingerprint: this.deviceFingerprint,

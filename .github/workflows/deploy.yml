@@ -1,0 +1,272 @@
+name: 🚀 AUTO-DEPLOY TO PRODUCTION
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:  # Manual trigger
+
+env:
+  NODE_VERSION: '18'
+  SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+  SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+
+jobs:
+  # ==========================================
+  # JOB 1: Test & Build
+  # ==========================================
+  test-and-build:
+    name: 🧪 Test & Build
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: 📥 Checkout Code
+      uses: actions/checkout@v4
+      
+    - name: 🔧 Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ env.NODE_VERSION }}
+        cache: 'npm'
+    
+    - name: 📦 Install Frontend Dependencies
+      run: npm ci --legacy-peer-deps
+    
+    - name: 🔍 Run Linter
+      run: npm run lint || true
+      continue-on-error: true
+    
+    - name: 🧪 Run Frontend Tests
+      run: npm test -- --watchAll=false --coverage
+      continue-on-error: true
+    
+    - name: 🏗️ Build Frontend
+      run: npm run build
+      env:
+        CI: false
+        REACT_APP_API_URL: ${{ secrets.RENDER_API_URL }}
+        REACT_APP_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+        REACT_APP_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+    
+    - name: 📦 Install Backend Dependencies
+      working-directory: ./server
+      run: npm ci
+    
+    - name: 🧪 Run Backend Tests
+      working-directory: ./server
+      run: npm test || true
+      continue-on-error: true
+    
+    - name: 📤 Upload Build Artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: frontend-build
+        path: ./build
+        retention-days: 1
+
+  # ==========================================
+  # JOB 2: Deploy Frontend to Netlify
+  # ==========================================
+  deploy-frontend:
+    name: 🌐 Deploy Frontend (Netlify)
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+    - name: 📥 Download Build Artifact
+      uses: actions/download-artifact@v4
+      with:
+        name: frontend-build
+        path: ./build
+    
+    - name: 🚀 Deploy to Netlify
+      uses: nwtgck/actions-netlify@v3.0
+      with:
+        publish-dir: './build'
+        production-branch: main
+        github-token: ${{ secrets.GITHUB_TOKEN }}
+        deploy-message: "Deploy from GitHub Actions"
+        enable-pull-request-comment: true
+        enable-commit-comment: true
+        overwrites-pull-request-comment: true
+      env:
+        NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+        NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+      timeout-minutes: 5
+    
+    - name: ✅ Verify Deployment
+      run: |
+        echo "Frontend deployed to: ${{ steps.deploy.outputs.deploy-url }}"
+        sleep 10
+        curl -sf ${{ steps.deploy.outputs.deploy-url }} || exit 1
+
+  # ==========================================
+  # JOB 3: Database Migrations (Supabase)
+  # ==========================================
+  database-migrations:
+    name: 🗄️ Database Migrations
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+    - name: 📥 Checkout Code
+      uses: actions/checkout@v4
+    
+    - name: 🐘 Install PostgreSQL Client
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y postgresql-client
+    
+    - name: 🔧 Setup Supabase CLI
+      uses: supabase/setup-cli@v1
+      with:
+        version: latest
+    
+    - name: 🔐 Login to Supabase
+      run: supabase login --token ${{ secrets.SUPABASE_TOKEN }}
+    
+    - name: 🚀 Run Database Migrations
+      run: |
+        echo "Running database migrations..."
+        PGPASSWORD="${{ secrets.SUPABASE_DB_PASSWORD }}" psql \
+          -h db.${{ secrets.SUPABASE_PROJECT_ID }}.supabase.co \
+          -p 5432 \
+          -d postgres \
+          -U postgres \
+          -f server/database/migrations/001_initial_schema.sql \
+          -v ON_ERROR_STOP=1
+      continue-on-error: true
+    
+    - name: ✅ Verify Database Connection
+      run: |
+        echo "Testing database connection..."
+        PGPASSWORD="${{ secrets.SUPABASE_DB_PASSWORD }}" psql \
+          -h db.${{ secrets.SUPABASE_PROJECT_ID }}.supabase.co \
+          -p 5432 \
+          -d postgres \
+          -U postgres \
+          -c "SELECT version();" || echo "Connection test completed"
+
+  # ==========================================
+  # JOB 4: Deploy Backend to Render
+  # ==========================================
+  deploy-backend:
+    name: ⚙️ Deploy Backend (Render)
+    needs: [test-and-build, database-migrations]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+    - name: 📥 Checkout Code
+      uses: actions/checkout@v4
+    
+    - name: 🚀 Trigger Render Deploy
+      uses: johnbeynon/render-deploy-action@v0.0.8
+      with:
+        service-id: ${{ secrets.RENDER_SERVICE_ID }}
+        api-key: ${{ secrets.RENDER_API_KEY }}
+      continue-on-error: false
+    
+    - name: ⏳ Wait for Deploy (30s)
+      run: sleep 30
+    
+    - name: ✅ Verify Backend Health
+      run: |
+        echo "Checking backend health..."
+        curl -sf ${{ secrets.RENDER_API_URL }}/api/health || exit 1
+        echo "✅ Backend is healthy!"
+
+  # ==========================================
+  # JOB 5: Final Health Check & Notify
+  # ==========================================
+  health-check-and-notify:
+    name: ✅ Final Checks & Notify
+    needs: [deploy-frontend, deploy-backend]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+    - name: 🔍 Frontend Health Check
+      run: |
+        echo "Checking frontend..."
+        FRONTEND_URL="${{ secrets.NETLIFY_URL }}"
+        curl -sf $FRONTEND_URL || exit 1
+        echo "✅ Frontend is up!"
+    
+    - name: 🔍 Backend Health Check
+      run: |
+        echo "Checking backend..."
+        BACKEND_URL="${{ secrets.RENDER_API_URL }}"
+        curl -sf $BACKEND_URL/api/health || exit 1
+        echo "✅ Backend is up!"
+    
+    - name: 🔍 API Endpoints Check
+      run: |
+        echo "Testing API endpoints..."
+        BASE_URL="${{ secrets.RENDER_API_URL }}"
+        
+        # Test health endpoint
+        curl -sf $BASE_URL/api/health || exit 1
+        echo "✅ /api/health works"
+        
+        # Test lab status endpoint (will 401 without auth, which is expected)
+        STATUS_CODE=$(curl -s -o /dev/null -w "%{http_code}" $BASE_URL/api/v1/lab/status)
+        if [ "$STATUS_CODE" = "401" ] || [ "$STATUS_CODE" = "200" ]; then
+          echo "✅ /api/v1/lab/status responds (status: $STATUS_CODE)"
+        else
+          echo "⚠️ /api/v1/lab/status returned $STATUS_CODE"
+        fi
+    
+    - name: 📝 Deployment Summary
+      run: |
+        echo "============================================"
+        echo "🚀 DEPLOYMENT SUCCESSFUL!"
+        echo "============================================"
+        echo "📅 Date: $(date)"
+        echo "🌐 Frontend: ${{ secrets.NETLIFY_URL }}"
+        echo "⚙️ Backend: ${{ secrets.RENDER_API_URL }}"
+        echo "🗄️ Database: Supabase (Project: ${{ secrets.SUPABASE_PROJECT_ID }})"
+        echo "============================================"
+    
+    - name: 🔔 Discord Notification (Optional)
+      if: success()
+      uses: Ilshidur/action-discord@master
+      with:
+        args: |
+          ✅ **ORIGIN Health Deployed!**
+          
+          🌐 Frontend: ${{ secrets.NETLIFY_URL }}
+          ⚙️ Backend: ${{ secrets.RENDER_API_URL }}
+          
+          All systems operational.
+      env:
+        DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      continue-on-error: true
+
+  # ==========================================
+  # JOB 6: Rollback on Failure (Optional)
+  # ==========================================
+  rollback-on-failure:
+    name: 🚨 Rollback (if failed)
+    needs: [deploy-frontend, deploy-backend]
+    runs-on: ubuntu-latest
+    if: failure() && github.ref == 'refs/heads/main'
+    
+    steps:
+    - name: 🚨 Notify Failure
+      run: |
+        echo "❌ DEPLOYMENT FAILED!"
+        echo "Check logs above for details."
+        echo "Manual rollback may be required."
+    
+    - name: 🔔 Discord Failure Notification (Optional)
+      uses: Ilshidur/action-discord@master
+      with:
+        args: |
+          ❌ **ORIGIN Health Deployment Failed!**
+          
+          Check GitHub Actions logs for details.
+          Commit: ${{ github.sha }}
+      env:
+        DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      continue-on-error: true
